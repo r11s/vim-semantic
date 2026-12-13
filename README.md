@@ -87,13 +87,6 @@ If you use `set cursorline` in Vim, leave out the last line: the themes already 
 color for the current line. You can change it with `editor.lineHighlightBackground` in
 `workbench.colorCustomizations`.
 
-## Settings
-
-| Setting | Default | Meaning |
-|---|---|---|
-| `vimsem.backgroundGroups` | `["Todo", "Error", "Constant"]` | Vim highlight groups whose background color is shown |
-| `vimsem.logFile` | `false` | Also write the log to `protokoll.txt` in the extension folder |
-
 ## How close to Vim?
 
 Syntax colors follow Vim closely: the [sample files in the repository](test/README.md) match

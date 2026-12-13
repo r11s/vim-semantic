@@ -86,13 +86,6 @@ Nutzt du in Vim `set cursorline`, lass die letzte Zeile weg: Die Themes haben Vi
 die aktuelle Zeile schon. Ändern kannst du sie mit `editor.lineHighlightBackground` in
 `workbench.colorCustomizations`.
 
-## Settings
-
-| Einstellung | Vorgabe | Bedeutung |
-|---|---|---|
-| `vimsem.backgroundGroups` | `["Todo", "Error", "Constant"]` | Vim-Highlight-Gruppen, deren Hintergrundfarbe angezeigt wird |
-| `vimsem.logFile` | `false` | Protokoll zusätzlich in `protokoll.txt` im Erweiterungsordner schreiben |
-
 ## Wie nah an Vim?
 
 Die Syntaxfarben folgen Vim eng: Die [Beispieldateien im Repository](test/README.md) stimmen
