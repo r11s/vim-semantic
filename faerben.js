@@ -691,11 +691,14 @@ function highlighter(data) {
     wordTable[c] = isWord.exec(String.fromCharCode(c)) ? 1 : 0;
   }
   let runs = 0; // jeder Aufruf von highlight() bekommt eine eigene Nummer
+  const ids = new Map(items.map((item, i) => [item, i]));
+  const objectIds = new Map();
+  const idOf = (o) => { if (!o) return -1; if (!objectIds.has(o)) objectIds.set(o, objectIds.size); return objectIds.get(o); };
 
   return {
     skipped,
     // Wie vim.js: Abschnitte je Zeile mit der Gruppe, auf die am Ende verwiesen wird
-    highlight(source, { scheme = 'default', background = 'light' } = {}) {
+    highlight(source, { scheme = 'default', background = 'light', from = null, record = null, until = null } = {}) {
       const type = typesFor(`${scheme} ${background}`);
       const text = source.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\n$/, '');
       for (const p of patterns) p.from = -1;
@@ -915,6 +918,7 @@ function highlighter(data) {
               const frame = { item, from: pos, content, hs, startGroup: start.group, noEnd: after, closing: false };
               matches(start, s);
               if (start.external?.length) {
+                frame.external = start.external.slice();
                 frame.skips = withExternal(item.skip, start.external);
                 frame.ends = withExternal(item.end, start.external);
               }
@@ -961,7 +965,44 @@ function highlighter(data) {
         }
       };
 
-      for (let pos = 0; pos < text.length;) {
+      // Zustand am Anfang einer Zeile; Stellen als Abstand zum Zeilenanfang (Vergangenes: -1)
+      const snapshot = () => {
+        const rel = (v) => (v === undefined || v === null ? undefined : Math.max(v - lineStart, -1));
+        const frames = stack.map((f) => ({
+          item: f.item, from: rel(f.from), content: rel(f.content), hs: rel(f.hs), startGroup: f.startGroup,
+          noEnd: rel(f.noEnd), closing: f.closing, end: rel(f.end), hend: rel(f.hend), re: rel(f.re),
+          endGroup: f.endGroup, carried: rel(f.carried), external: f.external,
+        }));
+        const key = frames.map((f) => [ids.get(f.item), f.from, f.content, f.hs, f.startGroup ?? '', f.noEnd,
+          f.closing ? 1 : 0, f.end ?? '', f.hend ?? '', f.re ?? '', f.endGroup ?? '', f.carried ?? '',
+          f.external ? f.external.join('\u0001') : ''].join(',')).join('|') +
+          `#${next ? idOf(next.list) : -1}#${rel(searchFrom)}#${rel(skipped)}`;
+        return { frames, next, searchFrom: rel(searchFrom), skipped: rel(skipped), key };
+      };
+      let begin = 0;
+      if (from) {
+        let at = 0;
+        for (let l = 0; l < from.line; l++) at = text.indexOf('\n', at) + 1;
+        begin = at; lineStart = at; line = from.line;
+        const abs = (v) => (v === undefined ? undefined : v + at);
+        for (const f of from.state.frames) {
+          const frame = { item: f.item, from: abs(f.from), content: abs(f.content), hs: abs(f.hs), startGroup: f.startGroup,
+            noEnd: abs(f.noEnd), closing: f.closing, end: abs(f.end), hend: abs(f.hend), re: abs(f.re),
+            endGroup: f.endGroup, carried: abs(f.carried) };
+          if (f.external) {
+            frame.external = f.external;
+            frame.skips = withExternal(f.item.skip, f.external);
+            frame.ends = withExternal(f.item.end, f.external);
+          }
+          stack.push(frame);
+        }
+        next = from.state.next;
+        searchFrom = abs(from.state.searchFrom);
+        skipped = abs(from.state.skipped);
+        here = begin;
+      } else if (record) record[0] = snapshot();
+
+      for (let pos = begin; pos < text.length;) {
         if (pos !== here) zero.clear();
         here = pos;
         // 1. "keepend": Das Ende einer solchen Region beendet auch alles, was in ihr offen
@@ -1064,6 +1105,11 @@ function highlighter(data) {
           byte = 0;
           searchFrom = Math.max(searchFrom, pos + 1);
           pos++;
+          if (record || until) {
+            const snap = snapshot();
+            if (record) record[line] = snap;
+            if (until && until(line, snap)) { tokens.stoppedAt = line; return tokens; }
+          }
           continue;
         }
         const width = code >= 0xd800 && code < 0xdc00 && pos + 1 < text.length ? 2 : 1;

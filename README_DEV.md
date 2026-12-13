@@ -74,8 +74,8 @@ Known differences:
 Needs Node.js version 20 or later, and internet the first time (downloads `@vscode/vsce`).
 
     bash werkzeuge/vsix.sh                                   # builds vim-semantic-<version>.vsix
-    code --install-extension vim-semantic-1.0.3.vsix --force
-    codium --install-extension vim-semantic-1.0.3.vsix --force      # for VSCodium
+    code --install-extension vim-semantic-1.0.4.vsix --force
+    codium --install-extension vim-semantic-1.0.4.vsix --force      # for VSCodium
 
 Then restart VS Code or VSCodium and choose a "VimSem ..." color theme.
 
@@ -128,8 +128,9 @@ Requirement: Vim has a syntax for the language.
   extension uses decorations for it.
 - Where Vim has no usable color (for example for the selection in elflord), the color of
   VS Code applies. VS Code cannot show bold line numbers.
-- The whole file is recalculated on every change. For 5000 lines this usually takes less than
-  0.5 seconds, for a few languages (JSON, Nushell) a good 1 second (measured on Linux).
+- The first coloring of a file takes a moment: for 5000 lines usually less than 0.5 seconds, for
+  a few languages (JSON, Nushell) a good 1 second (measured on Linux). After a change only the
+  lines it reaches are colored again, which takes a small fraction of that.
 - Syntax is always calculated from the start of the file (like `syntax sync fromstart`).
 - Without vimrc and plugins.
 - Other semantic token providers (for TypeScript, for example) can take precedence.

@@ -166,6 +166,7 @@ Where it says "not stated in the file", the header does not name a license.
 
 ## Releases
 
+- **1.0.4**: Faster syntax coloring while typing. Colors are unchanged.
 - **1.0.3**: Faster syntax coloring of large files. Colors are unchanged.
 - **1.0.2**: Clearer help when syntax colors are missing or colors do not change.
 - **1.0.1**: New README with preview images of VimSem default and desert, and a German

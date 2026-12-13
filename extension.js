@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const vscode = require('vscode');
 const { highlighter, loadData, tokenType } = require('./faerben');
+const { makeKolorierer } = require('./kolorierer');
 const { typeFor } = require('./erkennen');
 const { endungen, namen } = require('./dateitypen.json');
 const { themes, types } = require('./scheme.json');
@@ -44,6 +45,20 @@ const engines = new Map(); // Dateityp -> Faerber, beim ersten Gebrauch geladen
 const engineFor = (type) => {
   if (!engines.has(type)) engines.set(type, highlighter(loadData(type)));
   return engines.get(type);
+};
+// Je Dokument ein Kolorierer: er merkt sich die Farben und rechnet nach einer Aenderung nur die
+// Zeilen neu, die sich aendern koennen (Ergebnis wie beim Faerben des ganzen Textes)
+const colorers = new Map(); // Dokument -> { type, theme, kolorierer }
+const MAX_COLORERS = 12;
+const colorerFor = (key, type, theme, current) => {
+  let entry = colorers.get(key);
+  if (!entry || entry.type !== type || entry.theme !== theme) {
+    entry = { type, theme, kolorierer: makeKolorierer(engineFor(type), { scheme: current.scheme, background: current.background }) };
+  }
+  colorers.delete(key); // ans Ende: zuletzt benutzt
+  colorers.set(key, entry);
+  if (colorers.size > MAX_COLORERS) colorers.delete(colorers.keys().next().value);
+  return entry.kolorierer;
 };
 
 function activate(context) {
@@ -139,7 +154,10 @@ function activate(context) {
       changed.fire();
     }
   }), vscode.window.onDidChangeVisibleTextEditors((editors) => editors.forEach(decorate)),
-  vscode.workspace.onDidCloseTextDocument((document) => cache.delete(document.uri.toString())));
+  vscode.workspace.onDidCloseTextDocument((document) => {
+    cache.delete(document.uri.toString());
+    colorers.delete(document.uri.toString());
+  }));
 
   const provider = {
     onDidChangeSemanticTokens: changed.event,
@@ -167,7 +185,17 @@ function activate(context) {
           return null;
         }
         const start = Date.now();
-        const tokens = engineFor(type).highlight(text, { scheme: current.scheme, background: current.background });
+        const key = document.uri.toString();
+        let tokens;
+        let relexed;
+        try {
+          const colorer = colorerFor(key, type, theme, current);
+          relexed = colorer.update(text).relexed;
+          tokens = colorer.flat();
+        } catch (error) {
+          colorers.delete(key); // nach einem Fehler nicht auf halbem Zustand weiterarbeiten
+          throw error;
+        }
         const time = Date.now() - start;
         const builder = new vscode.SemanticTokensBuilder(legend);
         for (const t of tokens) {
@@ -176,7 +204,7 @@ function activate(context) {
         // Ergebnisse zu einem inzwischen geaenderten Text wuerden verrutschen
         const upToDate = !cancel.isCancellationRequested && document.version === version && theme === activeTheme();
         const marked = upToDate ? remember(document, version, theme, tokens) : 0;
-        note(`${name}: ${tokens.length} tokens (${type}) in ${time} ms, ` +
+        note(`${name}: ${tokens.length} tokens (${type}) in ${time} ms, ${relexed} lines colored, ` +
           `${tokens.filter((t) => index.has(t.type)).length} with a known group, ${marked} backgrounds`);
         return builder.build();
       } catch (error) {
