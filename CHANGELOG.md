@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- Faster syntax coloring, about twice as fast on large files.
+- No changes to themes or colors.
+
 ## 1.0.2
 
 - README: clearer help when syntax colors are missing.

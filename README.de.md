@@ -166,6 +166,7 @@ Wo "in der Datei nicht genannt" steht, nennt die Kopfzeile keine Lizenz.
 
 ## Versionen
 
+- **1.0.3**: Schnellere Syntaxfärbung bei grossen Dateien. Die Farben bleiben gleich.
 - **1.0.2**: Verständlichere Hinweise, wenn Syntaxfarben fehlen oder sich Farben nicht ändern.
 - **1.0.1**: Neue README mit Vorschaubildern von VimSem default und desert und eine deutsche
   Fassung auf GitHub.

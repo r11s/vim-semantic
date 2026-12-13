@@ -684,6 +684,13 @@ function highlighter(data) {
     const m = regex.exec(text);
     return m ? pos + m[0].length : -1;
   };
+  // Wortzeichen unter 256 aus derselben Regex abgeleitet; darueber gilt weiter die Regex
+  const wordTable = new Uint8Array(256);
+  for (let c = 0; c < 256; c++) {
+    isWord.lastIndex = 0;
+    wordTable[c] = isWord.exec(String.fromCharCode(c)) ? 1 : 0;
+  }
+  let runs = 0; // jeder Aufruf von highlight() bekommt eine eigene Nummer
 
   return {
     skipped,
@@ -692,6 +699,7 @@ function highlighter(data) {
       const type = typesFor(`${scheme} ${background}`);
       const text = source.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\n$/, '');
       for (const p of patterns) p.from = -1;
+      const run = ++runs;
       const built = new Map(); // Muster mit \z1, je erfasstem Text
       const withExternal = (list, external) => list.map((p) => {
         if (!p.build) return p;
@@ -838,9 +846,17 @@ function highlighter(data) {
 
       const keywordAt = (set, pos) => {
         if (!set.words.size && !set.folded.size) return null;
-        if (sticky(isWord, text, pos) < 0 || sticky(afterWord, text, pos) >= 0) return null;
+        const first = text.charCodeAt(pos);
+        if (first < 256 ? !wordTable[first] : sticky(isWord, text, pos) < 0) return null;
+        const before = pos > 0 ? text.charCodeAt(pos - 1) : -1;
+        if (before >= 0 && (before < 256 ? wordTable[before] : sticky(afterWord, text, pos) >= 0)) return null;
         let end = pos;
-        for (let to = sticky(isWord, text, end); to >= 0; to = sticky(isWord, text, end)) end = to;
+        for (;;) {
+          const code = text.charCodeAt(end);
+          const to = code < 256 ? (wordTable[code] ? end + 1 : -1) : sticky(isWord, text, end);
+          if (to < 0) break;
+          end = to;
+        }
         const word = text.slice(pos, end);
         const item = set.words.get(word) || (set.folded.size && set.folded.get(word.toLowerCase()));
         return item ? { item, from: pos, end } : null;
@@ -853,6 +869,27 @@ function highlighter(data) {
         const open = (item) => stack.some((f) => f.item === item && f.from === pos) || zero.has(item);
         const keyword = keywordAt(set, pos);
         if (keyword && !open(keyword.item)) return keyword;
+        // Ruhige Strecke: Beginnt keines der Muster dieser Regelmenge vor "qUntil", passt hier
+        // keine Regel. Nur fuer Muster ohne "ms=", "lc=" und Spaltenangabe, bei denen der
+        // Treffer genau dort beginnt, wo das Muster ihn findet.
+        if (set.simple === undefined) {
+          set.simple = set.rules.every((item) => item.start.every((p) => !p.column && !p.off?.ms && !p.off?.lc));
+        }
+        if (set.simple) {
+          if (set.run !== run || pos < set.qFrom || pos >= set.qUntil) {
+            let least = Infinity;
+            for (const item of set.rules) {
+              for (const start of item.start) {
+                matches(start, pos);
+                if (start.index >= 0 && start.index < least) least = start.index;
+              }
+            }
+            set.run = run;
+            set.qFrom = pos;
+            set.qUntil = least;
+          }
+          if (pos < set.qUntil) return null;
+        }
         for (const item of set.rules) {
           for (const start of item.start) {
             const found = startsAt(start, pos, from);
